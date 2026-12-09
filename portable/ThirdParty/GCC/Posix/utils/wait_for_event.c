@@ -56,9 +56,19 @@ void event_delete( struct event * ev )
     free( ev );
 }
 
+static void prvUnlockEvent( void * arg )
+{
+    struct event * ev = arg;
+
+    pthread_mutex_unlock( &ev->mutex );
+}
+
 bool event_wait( struct event * ev )
 {
     pthread_mutex_lock( &ev->mutex );
+    /* pthread_cond_wait reacquires the mutex on cancellation. Release it
+     * before the thread exits so vPortCancelThread can signal the event. */
+    pthread_cleanup_push( prvUnlockEvent, ev );
 
     while( ev->event_triggered == false )
     {
@@ -66,7 +76,7 @@ bool event_wait( struct event * ev )
     }
 
     ev->event_triggered = false;
-    pthread_mutex_unlock( &ev->mutex );
+    pthread_cleanup_pop( 1 );
     return true;
 }
 bool event_wait_timed( struct event * ev,
